@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Tarneeb Scorer">
+  <rect width="512" height="512" rx="96" fill="#0b6e4f" />
+  <g fill="#ffffff">
+    <polygon points="256,116 130,286 382,286" />
+    <circle cx="196" cy="286" r="66" />
+    <circle cx="316" cy="286" r="66" />
+    <polygon points="246,300 266,300 312,404 200,404" />
+  </g>
+</svg>
