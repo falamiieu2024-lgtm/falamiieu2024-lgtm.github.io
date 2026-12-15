@@ -4,7 +4,6 @@
   "description": "Keep the score, the history and the stats for Tarneeb.",
   "start_url": "./",
   "scope": "./",
-  "id": "/tarneeb-scorer/",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#241512",
