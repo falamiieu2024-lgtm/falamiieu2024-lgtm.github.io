@@ -1,0 +1,11 @@
+{
+  "name": "tarneeb-scorer",
+  "version": "4.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Tarneeb score counter with durable history and player statistics.",
+  "scripts": {
+    "test": "node --test \"tests/*.test.js\"",
+    "serve": "python3 -m http.server 8000"
+  }
+}

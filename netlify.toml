@@ -1,0 +1,18 @@
+# Netlify build settings for this repository.
+# The scorer is plain HTML, CSS and ES modules, so there is nothing to build —
+# the folder is published as-is, with its contents at the site root.
+
+[build]
+  publish = "tarneeb-scorer"
+
+# The service worker must never be served from cache, or a stale copy can keep
+# handing out an old version of the app after a deploy.
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"
+
+[[headers]]
+  for = "/manifest.webmanifest"
+  [headers.values]
+    Cache-Control = "public, max-age=0, must-revalidate"

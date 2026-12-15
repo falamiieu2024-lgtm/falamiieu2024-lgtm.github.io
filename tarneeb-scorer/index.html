@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Tarneeb">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#241512">
+<title>Tarneeb Scorer</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #241512;
+    --surface: #33221D;
+    --surface-alt: #3E2A23;
+    --text: #F4E6C9;
+    --text-dim: #C6A97E;
+    --border: rgba(244,230,201,0.14);
+    --border-strong: rgba(244,230,201,0.26);
+    --a: #D4A72C;
+    --a-soft: rgba(212,167,44,0.16);
+    --b: #B6473F;
+    --b-soft: rgba(182,71,63,0.16);
+    --good: #8AA25A;
+
+    box-sizing: border-box;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  @media (prefers-color-scheme: light) {
+    :root:not([data-theme="dark"]) {
+      --bg: #F1E4C9;
+      --surface: #FBF3E0;
+      --surface-alt: #F1E4C9;
+      --text: #2E1B14;
+      --text-dim: #7A5A3A;
+      --border: rgba(46,27,20,0.13);
+      --border-strong: rgba(46,27,20,0.22);
+      --a: #A9791B;
+      --b: #963A34;
+      --good: #5F7A34;
+    }
+  }
+  :root[data-theme="light"] {
+    --bg: #F1E4C9;
+    --surface: #FBF3E0;
+    --surface-alt: #F1E4C9;
+    --text: #2E1B14;
+    --text-dim: #7A5A3A;
+    --border: rgba(46,27,20,0.13);
+    --border-strong: rgba(46,27,20,0.22);
+    --a: #A9791B;
+    --b: #963A34;
+    --good: #5F7A34;
+  }
+
+  html { scroll-padding-top: env(safe-area-inset-top, 0px); height: 100%; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+
+  body {
+    margin: 0;
+    min-height: 100%;
+    background-color: var(--bg);
+    background-image:
+      repeating-linear-gradient(45deg, rgba(244,230,201,0.035) 0, rgba(244,230,201,0.035) 1px, transparent 1px, transparent 22px),
+      repeating-linear-gradient(-45deg, rgba(244,230,201,0.035) 0, rgba(244,230,201,0.035) 1px, transparent 1px, transparent 22px);
+    color: var(--text);
+    font-family: 'Cairo', -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+
+  .wrap { max-width: 520px; margin: 0 auto; padding: 20px 16px 44px; }
+
+  .pattern-strip {
+    height: 9px;
+    border-radius: 5px;
+    margin-bottom: 16px;
+    background-image:
+      repeating-linear-gradient(45deg, var(--a) 0, var(--a) 6px, transparent 6px, transparent 12px),
+      repeating-linear-gradient(-45deg, var(--b) 0, var(--b) 6px, transparent 6px, transparent 12px);
+    opacity: 0.62;
+  }
+
+  header.top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+  .brand { display: flex; align-items: baseline; gap: 9px; }
+  header.top h1 { font-size: 22px; font-weight: 800; margin: 0; letter-spacing: -0.2px; }
+  header.top .ar { font-size: 19px; font-weight: 700; color: var(--a); unicode-bidi: isolate; }
+  .icon-btn {
+    background: var(--surface); border: 1px solid var(--border); color: var(--text-dim);
+    width: 38px; height: 38px; border-radius: 11px;
+    display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 16px;
+  }
+  .icon-btn:hover, .icon-btn:focus-visible { color: var(--text); border-color: var(--border-strong); }
+
+  /* Tabs */
+  .tabs {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 13px; padding: 4px; margin-bottom: 16px;
+  }
+  .tabs button {
+    padding: 10px 6px; border: none; border-radius: 10px; background: transparent;
+    color: var(--text-dim); font-family: inherit; font-weight: 700; font-size: 13.5px; cursor: pointer;
+  }
+  .tabs button[aria-selected="true"] { background: var(--a-soft); color: var(--a); }
+  .tabs button .count { font-size: 11px; opacity: 0.75; font-weight: 600; }
+
+  .warn-banner {
+    background: var(--b-soft); border: 1px solid var(--b); color: var(--text);
+    border-radius: 12px; padding: 11px 13px; font-size: 12.5px; font-weight: 600;
+    margin-bottom: 14px; line-height: 1.45;
+  }
+
+  .today-bar {
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+    font-size: 12.5px; font-weight: 600; color: var(--text-dim);
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 10px; padding: 9px 12px; margin-bottom: 14px;
+  }
+  .today-bar b.a { color: var(--a); }
+  .today-bar b.b { color: var(--b); }
+  .today-bar .sep { color: var(--border-strong); }
+
+  .settings-panel {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 16px; padding: 14px 16px; margin-bottom: 14px;
+  }
+  .settings-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .settings-row + .settings-row { border-top: 1px solid var(--border); margin-top: 4px; padding-top: 12px; }
+  .settings-row label { font-size: 13.5px; font-weight: 700; }
+  .settings-row .hint { font-size: 11.5px; color: var(--text-dim); margin-top: 2px; font-weight: 400; line-height: 1.4; }
+  .settings-row .actions { display: flex; gap: 8px; flex: none; }
+  .num-input {
+    width: 58px; background: var(--surface-alt); border: 1px solid var(--border); color: var(--text);
+    border-radius: 9px; padding: 8px; font-size: 14px; text-align: center;
+    font-weight: 700; font-variant-numeric: tabular-nums; font-family: inherit;
+  }
+
+  .players-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .players-col .field-label { margin-bottom: 8px; }
+  .players-col.a .field-label { color: var(--a); }
+  .players-col.b .field-label { color: var(--b); }
+  .player-input {
+    width: 100%; background: var(--surface-alt); border: 1px solid var(--border); color: var(--text);
+    border-radius: 9px; padding: 9px 10px; font-size: 13.5px; font-weight: 600;
+    font-family: inherit; margin-bottom: 8px;
+  }
+  .player-input:last-child { margin-bottom: 0; }
+  .player-input:focus { outline: none; border-color: var(--border-strong); }
+
+  .leaderboard-row {
+    display: grid; grid-template-columns: 1fr auto auto auto; gap: 10px; align-items: center;
+    padding: 11px 4px; border-bottom: 1px solid var(--border); font-size: 12.5px;
+  }
+  .leaderboard-row:last-child { border-bottom: none; }
+  .leaderboard-row.head {
+    color: var(--text-dim); font-weight: 700; font-size: 11px;
+    text-transform: uppercase; letter-spacing: 0.3px;
+  }
+  .lb-name { font-weight: 700; font-size: 13.5px; }
+  .lb-name .sub { display: block; font-size: 10.5px; color: var(--text-dim); font-weight: 600; }
+  .lb-stat { text-align: center; min-width: 40px; }
+  .lb-stat b { display: block; font-weight: 800; color: var(--text); font-size: 13.5px; }
+  .lb-stat span { color: var(--text-dim); font-size: 10.5px; }
+
+  .scoreboard {
+    display: grid; grid-template-columns: 1fr 1fr;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 20px; overflow: hidden; box-shadow: 0 14px 30px -20px rgba(0,0,0,0.6);
+  }
+  .team-col { text-align: center; padding: 18px 12px 16px; min-width: 0; position: relative; }
+  .team-col.a { border-right: 1px solid var(--border); }
+  .team-col.a::before, .team-col.b::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 3px; }
+  .team-col.a::before { background: var(--a); }
+  .team-col.b::before { background: var(--b); }
+  .team-name {
+    font-size: 13px; font-weight: 700; background: transparent; border: none;
+    border-bottom: 1.5px solid transparent; text-align: center; width: 100%;
+    padding: 3px 2px 5px; font-family: inherit; color: var(--text-dim); letter-spacing: 0.1px;
+  }
+  .team-col.a .team-name:focus { color: var(--a); border-bottom-color: var(--a); }
+  .team-col.b .team-name:focus { color: var(--b); border-bottom-color: var(--b); }
+  .team-name:focus { outline: none; }
+  .team-score {
+    font-size: 48px; font-weight: 800; line-height: 1.05; margin-top: 4px;
+    font-variant-numeric: tabular-nums; letter-spacing: -1px;
+  }
+  .team-col.a .team-score { color: var(--a); }
+  .team-col.b .team-score { color: var(--b); }
+
+  .stats-row { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--border); }
+  .stat-block { text-align: center; padding: 10px 8px; font-size: 12px; color: var(--text-dim); font-weight: 600; }
+  .stat-block:first-child { border-right: 1px solid var(--border); }
+  .stat-block b { color: var(--text); font-weight: 800; }
+
+  .winner-banner {
+    margin-top: 14px; border-radius: 14px; padding: 13px 14px; font-weight: 700;
+    text-align: center; font-size: 14.5px; color: var(--bg); background: var(--a);
+  }
+  .winner-banner.team-b { background: var(--b); color: #FBF3E0; }
+  .winner-banner button {
+    display: block; width: 100%; margin-top: 10px; padding: 10px;
+    border-radius: 10px; border: none; cursor: pointer;
+    background: rgba(0,0,0,0.22); color: inherit;
+    font-family: inherit; font-weight: 800; font-size: 13.5px;
+  }
+
+  .section-title { font-size: 15px; font-weight: 800; margin: 24px 2px 10px; letter-spacing: -0.1px; }
+  .section-title .muted { font-weight: 600; color: var(--text-dim); font-size: 12.5px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 16px; }
+  .card.tight { padding: 4px 12px; }
+  .field-label { font-size: 12px; font-weight: 700; color: var(--text-dim); margin-bottom: 8px; display: block; }
+
+  .team-toggle { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 18px; }
+  .team-toggle button {
+    padding: 11px 8px; border-radius: 12px; border: 1.5px solid var(--border);
+    background: var(--surface-alt); color: var(--text-dim); font-family: inherit;
+    font-weight: 700; font-size: 14px; cursor: pointer;
+    transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+  }
+  .team-toggle button.active.a { border-color: var(--a); color: var(--a); background: var(--a-soft); }
+  .team-toggle button.active.b { border-color: var(--b); color: var(--b); background: var(--b-soft); }
+
+  .stepper-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+  .stepper { display: flex; align-items: center; gap: 12px; }
+  .stepper button {
+    width: 34px; height: 34px; border-radius: 10px; border: 1px solid var(--border);
+    background: var(--surface-alt); color: var(--text); font-size: 17px; font-weight: 700;
+    cursor: pointer; display: flex; align-items: center; justify-content: center;
+  }
+  .stepper button:active { transform: scale(0.94); }
+  .stepper .value { min-width: 30px; text-align: center; font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+  .split-line {
+    display: flex; justify-content: space-between; font-size: 12.5px; color: var(--text-dim);
+    background: var(--surface-alt); border-radius: 10px; padding: 10px 12px; margin-bottom: 16px; font-weight: 600;
+  }
+  .split-line b { color: var(--text); font-weight: 800; }
+
+  .preview-row { display: flex; justify-content: space-between; font-size: 13.5px; padding: 7px 0; color: var(--text-dim); font-weight: 700; }
+  .preview-row .amt { font-weight: 800; font-variant-numeric: tabular-nums; }
+  .preview-row .amt.pos { color: var(--good); }
+  .preview-row .amt.neg { color: var(--b); }
+
+  .add-btn {
+    width: 100%; padding: 14px; border-radius: 13px; border: none; background: var(--a);
+    color: var(--bg); font-family: inherit; font-weight: 800; font-size: 15px; cursor: pointer; margin-top: 8px;
+  }
+  .add-btn:active { opacity: 0.88; }
+
+  .history-empty {
+    text-align: center; color: var(--text-dim); font-size: 13px; font-weight: 600;
+    padding: 24px 10px; border: 1.5px dashed var(--border); border-radius: 16px; line-height: 1.5;
+  }
+  .round-item {
+    display: grid; grid-template-columns: 22px 1fr auto; gap: 10px; align-items: center;
+    padding: 12px 4px; border-bottom: 1px solid var(--border);
+  }
+  .round-item:last-child { border-bottom: none; }
+  .round-num { font-size: 12px; color: var(--text-dim); font-variant-numeric: tabular-nums; font-weight: 700; }
+  .round-desc { font-size: 13.5px; line-height: 1.4; font-weight: 500; }
+  .round-desc .who { font-weight: 800; }
+  .round-desc .who.a { color: var(--a); }
+  .round-desc .who.b { color: var(--b); }
+  .round-desc .meta { color: var(--text-dim); font-size: 12px; margin-top: 1px; font-weight: 600; }
+  .round-deltas { text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 800; }
+  .round-deltas .d { display: block; }
+  .round-deltas .d.pos { color: var(--good); }
+  .round-deltas .d.neg { color: var(--b); }
+  .round-deltas .d.zero { color: var(--text-dim); }
+
+  /* History screen */
+  .day-head {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
+    margin: 20px 2px 8px;
+  }
+  .day-head .date { font-size: 14px; font-weight: 800; }
+  .day-head .tally { font-size: 12px; font-weight: 700; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+  details.game { border-bottom: 1px solid var(--border); }
+  details.game:last-child { border-bottom: none; }
+  details.game > summary {
+    list-style: none; cursor: pointer; padding: 13px 4px;
+    display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center;
+  }
+  details.game > summary::-webkit-details-marker { display: none; }
+  .game-score { font-weight: 800; font-size: 14px; }
+  .game-score .a { color: var(--a); }
+  .game-score .b { color: var(--b); }
+  .game-meta { font-size: 11.5px; color: var(--text-dim); margin-top: 3px; font-weight: 600; line-height: 1.45; }
+  .game-time { font-size: 11.5px; color: var(--text-dim); font-weight: 700; text-align: right; white-space: nowrap; }
+  .game-time .chev { display: block; font-size: 15px; opacity: 0.6; }
+  details.game[open] .chev { transform: rotate(90deg); }
+  .game-rounds { padding: 2px 0 12px; border-top: 1px dashed var(--border); }
+
+  /* Stats screen */
+  .duo-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .duo-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 14px; }
+  .duo-card.best { border-color: var(--a); }
+  .duo-card.worst { border-color: var(--b); }
+  .duo-card .cap { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.4px; color: var(--text-dim); }
+  .duo-card.best .cap { color: var(--a); }
+  .duo-card.worst .cap { color: var(--b); }
+  .duo-card .names { font-size: 14.5px; font-weight: 800; margin: 6px 0 4px; line-height: 1.3; }
+  .duo-card .line { font-size: 12px; color: var(--text-dim); font-weight: 600; }
+  .duo-card .big { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+  .totals-strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 4px; }
+  .totals-strip .cell {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+    padding: 12px 8px; text-align: center;
+  }
+  .totals-strip b { display: block; font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .totals-strip span { font-size: 11px; color: var(--text-dim); font-weight: 700; }
+
+  .record-row {
+    display: flex; justify-content: space-between; gap: 12px; align-items: baseline;
+    padding: 11px 4px; border-bottom: 1px solid var(--border); font-size: 13px;
+  }
+  .record-row:last-child { border-bottom: none; }
+  .record-row .label { color: var(--text-dim); font-weight: 700; }
+  .record-row .val { font-weight: 800; text-align: right; }
+  .record-row .val small { display: block; font-size: 11px; color: var(--text-dim); font-weight: 600; }
+
+  .footer-actions { display: flex; gap: 10px; margin-top: 22px; }
+  .ghost-btn {
+    flex: 1; padding: 12px; border-radius: 12px; border: 1px solid var(--border);
+    background: var(--surface); color: var(--text-dim); font-family: inherit;
+    font-weight: 700; font-size: 13px; cursor: pointer;
+  }
+  .ghost-btn:hover { border-color: var(--b); color: var(--b); }
+  .ghost-btn.small { flex: none; padding: 9px 12px; }
+
+  ::selection { background: var(--a); color: var(--bg); }
+  :is(button, input, summary):focus-visible { outline: 2px solid var(--a); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="pattern-strip"></div>
+
+  <header class="top">
+    <div class="brand">
+      <h1>Tarneeb</h1>
+      <span class="ar" dir="rtl" lang="ar">طرنيب</span>
+    </div>
+    <button class="icon-btn" id="settingsToggle" aria-label="Settings" title="Settings">⚙</button>
+  </header>
+
+  <div class="warn-banner" id="storageWarn" hidden></div>
+
+  <nav class="tabs" role="tablist">
+    <button type="button" role="tab" id="tab-game" data-tab="game" aria-selected="true">Game</button>
+    <button type="button" role="tab" id="tab-history" data-tab="history" aria-selected="false">History</button>
+    <button type="button" role="tab" id="tab-stats" data-tab="stats" aria-selected="false">Stats</button>
+  </nav>
+
+  <div class="settings-panel" id="settingsPanel" hidden>
+    <div class="settings-row">
+      <div>
+        <label for="targetInput">Finish score</label>
+        <div class="hint">Game ends when a team reaches this</div>
+      </div>
+      <input type="number" id="targetInput" class="num-input" min="1" step="1" inputmode="numeric">
+    </div>
+    <div class="settings-row">
+      <div>
+        <label>Backup</label>
+        <div class="hint">Save every game and stat to a file you can keep. Restoring replaces what is on this phone.</div>
+      </div>
+      <div class="actions">
+        <button type="button" class="ghost-btn small" id="exportBtn">Export</button>
+        <button type="button" class="ghost-btn small" id="importBtn">Restore</button>
+      </div>
+    </div>
+    <div class="settings-row">
+      <div>
+        <label>Erase history</label>
+        <div class="hint">Deletes every saved game and all player stats. Export a backup first.</div>
+      </div>
+      <button type="button" class="ghost-btn small" id="clearStatsBtn">Erase</button>
+    </div>
+    <input type="file" id="importFile" accept="application/json,.json" hidden>
+  </div>
+
+  <!-- ------------------------------------------------------------ GAME -->
+  <section id="screen-game">
+    <div class="today-bar" id="todayBar" hidden>
+      Games won today · <b class="a" id="todayA">0</b> <span class="sep">–</span> <b class="b" id="todayB">0</b>
+    </div>
+
+    <div class="scoreboard">
+      <div class="team-col a">
+        <input class="team-name" id="teamAName" value="Team A" maxlength="16" aria-label="Team A name">
+        <div class="team-score" id="teamAScore">0</div>
+      </div>
+      <div class="team-col b">
+        <input class="team-name" id="teamBName" value="Team B" maxlength="16" aria-label="Team B name">
+        <div class="team-score" id="teamBScore">0</div>
+      </div>
+      <div class="stats-row">
+        <div class="stat-block">Rounds won<br><b id="roundsA">0</b> – <b id="roundsB">0</b></div>
+        <div class="stat-block">Playing to<br><b id="targetLabel">31</b></div>
+      </div>
+    </div>
+    <div id="bannerHost"></div>
+
+    <div class="section-title">Who's playing?</div>
+    <div class="card">
+      <div class="players-grid">
+        <div class="players-col a">
+          <span class="field-label" id="labelTeamA">Team A</span>
+          <input class="player-input" id="slotA1" list="playerNames" placeholder="Player 1" maxlength="18" aria-label="Team A player 1">
+          <input class="player-input" id="slotA2" list="playerNames" placeholder="Player 2" maxlength="18" aria-label="Team A player 2">
+        </div>
+        <div class="players-col b">
+          <span class="field-label" id="labelTeamB">Team B</span>
+          <input class="player-input" id="slotB1" list="playerNames" placeholder="Player 1" maxlength="18" aria-label="Team B player 1">
+          <input class="player-input" id="slotB2" list="playerNames" placeholder="Player 2" maxlength="18" aria-label="Team B player 2">
+        </div>
+      </div>
+    </div>
+    <datalist id="playerNames"></datalist>
+
+    <div class="section-title">New round</div>
+    <div class="card">
+      <span class="field-label">Who called the bid?</span>
+      <div class="team-toggle">
+        <button type="button" class="a active" id="bidTeamA">Team A</button>
+        <button type="button" class="b" id="bidTeamB">Team B</button>
+      </div>
+
+      <div class="stepper-row">
+        <span class="field-label" style="margin:0;">Bid</span>
+        <div class="stepper">
+          <button type="button" id="bidDown" aria-label="Lower the bid">−</button>
+          <div class="value" id="bidValue">7</div>
+          <button type="button" id="bidUp" aria-label="Raise the bid">+</button>
+        </div>
+      </div>
+
+      <div class="stepper-row">
+        <span class="field-label" style="margin:0;" id="pointsLabel">Points won — Team A</span>
+        <div class="stepper">
+          <button type="button" id="pointsDown" aria-label="Fewer points">−</button>
+          <div class="value" id="pointsValue">7</div>
+          <button type="button" id="pointsUp" aria-label="More points">+</button>
+        </div>
+      </div>
+
+      <div class="split-line">
+        <span id="otherPointsLine">Other team gets <b>0</b> (bid made)</span>
+        <span id="pointsTotalLine">13 / 13</span>
+      </div>
+
+      <div class="preview-row">
+        <span id="previewLabelA">Team A</span>
+        <span class="amt" id="previewA">+7</span>
+      </div>
+      <div class="preview-row">
+        <span id="previewLabelB">Team B</span>
+        <span class="amt" id="previewB">+0</span>
+      </div>
+
+      <button class="add-btn" id="addRoundBtn">Add round</button>
+    </div>
+
+    <div class="section-title">This game</div>
+    <div id="historyHost"></div>
+
+    <div class="footer-actions">
+      <button class="ghost-btn" id="undoBtn">Undo last round</button>
+      <button class="ghost-btn" id="resetBtn">Finish &amp; reset</button>
+    </div>
+  </section>
+
+  <!-- --------------------------------------------------------- HISTORY -->
+  <section id="screen-history" hidden>
+    <div class="totals-strip" id="historyTotals"></div>
+    <div id="historyList"></div>
+  </section>
+
+  <!-- ----------------------------------------------------------- STATS -->
+  <section id="screen-stats" hidden>
+    <div id="statsEmpty" class="history-empty" hidden>
+      No finished games yet. Tap “Finish &amp; reset” at the end of a game and it will be saved here for good.
+    </div>
+    <div id="statsBody" hidden>
+      <div class="duo-cards" id="duoCards"></div>
+      <div class="section-title">Players</div>
+      <div id="playerTable"></div>
+      <div class="section-title">Duos</div>
+      <div id="duoTable"></div>
+      <div class="section-title">Records</div>
+      <div id="recordsHost"></div>
+    </div>
+  </section>
+
+</div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
