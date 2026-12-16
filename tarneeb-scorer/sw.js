@@ -7,12 +7,13 @@
  * localStorage, which the cache never clears.
  */
 
-const CACHE = 'tarneeb-scorer-v4';
+const CACHE = 'tarneeb-scorer-v5';
 const SHELL = [
   './',
   './index.html',
   './app.js',
   './core.js',
+  './storage.js',
   './manifest.webmanifest',
   './icons/icon.svg',
   './icons/icon-192.png',

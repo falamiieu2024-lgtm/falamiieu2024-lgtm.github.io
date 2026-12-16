@@ -220,7 +220,7 @@ test('records pick out the biggest win, longest game and highest made bid', () =
   assert.equal(s.records.shortestGame.rounds, 1);
   assert.equal(s.records.highestBidMade.bid, 13);
   assert.equal(s.records.highestBidMade.by, 'Faris & Sara');
-  assert.deepEqual(s.totals, { games: 2, rounds: 3, days: 2 });
+  assert.deepEqual(s.totals, { games: 2, rounds: 3, days: 2, players: 4, shutouts: 1 });
 });
 
 test('stats on an empty log are all zero rather than undefined', () => {
@@ -229,7 +229,7 @@ test('stats on an empty log are all zero rather than undefined', () => {
   assert.equal(s.bestDuo, null);
   assert.equal(s.worstDuo, null);
   assert.equal(s.records.biggestWin, null);
-  assert.deepEqual(s.totals, { games: 0, rounds: 0, days: 0 });
+  assert.deepEqual(s.totals, { games: 0, rounds: 0, days: 0, players: 0, shutouts: 0 });
 });
 
 /* -------------------------------------------------------------- history */
@@ -288,4 +288,136 @@ test('shortest game is withheld until there are two games to compare', () => {
   const one = deriveStats([game({ players: BABA_AMO, rounds: [round('A', 7, 9)], scoreA: 9, scoreB: 0, winner: 'A' })]);
   assert.equal(one.records.longestGame.rounds, 1);
   assert.equal(one.records.shortestGame, null);
+});
+
+/* --------------------------------------------- form, partners, opponents */
+
+test('the form guide keeps the last five results, newest last', () => {
+  const games = ['A', 'A', 'B', 'A', 'B', 'A'].map((winner, i) => game({
+    dateKey: `2026-12-0${i + 1}`,
+    players: BABA_AMO,
+    scoreA: winner === 'A' ? 31 : 10,
+    scoreB: winner === 'A' ? 10 : 31,
+    winner,
+  }));
+  const baba = deriveStats(games).players.find((p) => p.name === 'Baba');
+  assert.equal(baba.games, 6);
+  assert.deepEqual(baba.form, ['W', 'L', 'W', 'L', 'W']); // the oldest win drops off
+});
+
+test('a partner is only named once the pair has played enough together', () => {
+  const together = (day) => game({
+    dateKey: `2026-12-0${day}`,
+    players: { a1: 'Baba', a2: 'Amo', b1: 'X', b2: 'Y' },
+    scoreA: 31, scoreB: 4, winner: 'A',
+  });
+  const twice = [together(1), together(2)];
+  assert.equal(deriveStats(twice).players.find((p) => p.name === 'Baba').bestPartner, null);
+
+  const baba = deriveStats(twice.concat(together(3))).players.find((p) => p.name === 'Baba');
+  assert.equal(baba.bestPartner.name, 'Amo');
+  assert.equal(baba.bestPartner.games, 3);
+  assert.equal(baba.bestPartner.winPct, 100);
+  // Only one partner on record, so there is no worse one to contrast it with.
+  assert.equal(baba.worstPartner, null);
+});
+
+test('the better and the worse partner are told apart', () => {
+  const g = (partner, winner, day) => game({
+    dateKey: `2026-12-${day}`,
+    players: { a1: 'Baba', a2: partner, b1: 'X', b2: 'Y' },
+    scoreA: winner === 'A' ? 31 : 3,
+    scoreB: winner === 'A' ? 3 : 31,
+    winner,
+  });
+  const baba = deriveStats([
+    g('Amo', 'A', '01'), g('Amo', 'A', '02'), g('Amo', 'A', '03'),
+    g('Sara', 'B', '04'), g('Sara', 'B', '05'), g('Sara', 'A', '06'),
+  ]).players.find((p) => p.name === 'Baba');
+  assert.equal(baba.bestPartner.name, 'Amo');
+  assert.equal(baba.bestPartner.winPct, 100);
+  assert.equal(baba.worstPartner.name, 'Sara');
+  assert.equal(baba.worstPartner.winPct, 33);
+});
+
+test('the nemesis is the opponent who beats you most often', () => {
+  const g = (foe1, foe2, winner, day) => game({
+    dateKey: `2026-12-${day}`,
+    players: { a1: 'Baba', a2: 'Amo', b1: foe1, b2: foe2 },
+    scoreA: winner === 'A' ? 31 : 2,
+    scoreB: winner === 'A' ? 2 : 31,
+    winner,
+  });
+  const baba = deriveStats([
+    g('Faris', 'Sara', 'B', '01'), g('Faris', 'Sara', 'B', '02'), g('Faris', 'Sara', 'B', '03'),
+    g('Omar', 'Lina', 'A', '04'), g('Omar', 'Lina', 'A', '05'), g('Omar', 'Lina', 'A', '06'),
+  ]).players.find((p) => p.name === 'Baba');
+  assert.equal(baba.nemesis.winPct, 0);
+  assert.ok(['Faris', 'Sara'].includes(baba.nemesis.name));
+  assert.equal(baba.favouriteOpponent.winPct, 100);
+  assert.ok(['Omar', 'Lina'].includes(baba.favouriteOpponent.name));
+});
+
+test('averages ignore games carried over from the old version', () => {
+  const s = deriveStats(
+    [game({ players: BABA_AMO, scoreA: 30, scoreB: 10, winner: 'A' })],
+    { baba: { name: 'Baba', gamesPlayed: 9, gamesWon: 9, pointsFor: 900 } },
+  );
+  const baba = s.players.find((p) => p.name === 'Baba');
+  assert.equal(baba.games, 10);      // one logged game plus nine carried over
+  assert.equal(baba.loggedGames, 1);
+  assert.equal(baba.avgFor, 30);     // not (900 + 30) / 10
+  assert.equal(baba.avgAgainst, 10); // v3 never stored points conceded
+});
+
+test('records cover the longest streak, the busiest day and the best score', () => {
+  const s = deriveStats([
+    game({ dateKey: '2026-12-01', players: BABA_AMO, scoreA: 31, scoreB: 2, winner: 'A' }),
+    game({ dateKey: '2026-12-02', players: BABA_AMO, scoreA: 35, scoreB: 3, winner: 'A' }),
+    game({ dateKey: '2026-12-02', players: BABA_AMO, scoreA: 33, scoreB: 4, winner: 'A' }),
+  ]);
+  assert.equal(s.records.longestStreak.length, 3);
+  assert.ok(['Baba', 'Amo'].includes(s.records.longestStreak.by));
+  assert.deepEqual(s.records.busiestDay, { games: 2, dateKey: '2026-12-02' });
+  assert.equal(s.records.highestScore.score, 35);
+  assert.equal(s.records.highestScore.by, 'Amo & Baba');
+});
+
+test('a single-game day is never called the busiest, and one win is no streak', () => {
+  const s = deriveStats([game({ players: BABA_AMO, scoreA: 31, scoreB: 2, winner: 'A' })]);
+  assert.equal(s.records.busiestDay, null);
+  assert.equal(s.records.longestStreak, null);
+});
+
+test('shutouts and the player count are tallied', () => {
+  const s = deriveStats([
+    game({ players: BABA_AMO, scoreA: 31, scoreB: 0, winner: 'A' }),
+    game({ players: BABA_AMO, scoreA: 31, scoreB: -4, winner: 'A' }),
+    game({ players: BABA_AMO, scoreA: 31, scoreB: 7, winner: 'A' }),
+  ]);
+  assert.equal(s.totals.shutouts, 2);
+  assert.equal(s.totals.players, 4);
+});
+
+test('the backup marker survives a reload and defaults on older saves', () => {
+  const kept = migrate({ schema: SCHEMA, backup: { at: '2026-12-01T10:00:00.000Z', games: 4 } });
+  assert.deepEqual(kept.backup, { at: '2026-12-01T10:00:00.000Z', games: 4 });
+  // A v4 save written before this field existed must still load cleanly.
+  assert.deepEqual(migrate({ schema: SCHEMA }).backup, { at: null, games: 0 });
+  assert.deepEqual(migrate({ schema: SCHEMA, backup: 'nonsense' }).backup, { at: null, games: 0 });
+});
+
+test('a shortest game is withheld when every game ran the same length', () => {
+  const sameLength = deriveStats([
+    game({ dateKey: '2026-12-01', players: BABA_AMO, rounds: [round('A', 7, 9), round('A', 7, 9)], scoreA: 18, scoreB: 0, winner: 'A' }),
+    game({ dateKey: '2026-12-02', players: BABA_AMO, rounds: [round('B', 7, 9), round('B', 7, 9)], scoreA: 0, scoreB: 18, winner: 'B' }),
+  ]);
+  assert.equal(sameLength.records.longestGame.rounds, 2);
+  assert.equal(sameLength.records.shortestGame, null);
+
+  const differing = deriveStats([
+    game({ dateKey: '2026-12-01', players: BABA_AMO, rounds: [round('A', 7, 9), round('A', 7, 9)], scoreA: 18, scoreB: 0, winner: 'A' }),
+    game({ dateKey: '2026-12-02', players: BABA_AMO, rounds: [round('B', 7, 9)], scoreA: 0, scoreB: 9, winner: 'B' }),
+  ]);
+  assert.equal(differing.records.shortestGame.rounds, 1);
 });

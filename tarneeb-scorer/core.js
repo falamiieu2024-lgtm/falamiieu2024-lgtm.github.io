@@ -11,6 +11,10 @@ export const MIN_BID = 7;
 export const SCHEMA = 4;
 /** Games together before a pair is called the best or the worst duo. */
 export const MIN_DUO_GAMES = 3;
+/** Games shared before one player is called another's partner or nemesis. */
+export const MIN_PAIR_GAMES = 3;
+/** How many recent results the form guide shows. */
+export const FORM_LENGTH = 5;
 
 /* ------------------------------------------------------------------ scoring */
 
@@ -70,6 +74,9 @@ export function emptyState() {
     current: { rounds: [], startedAt: null },
     games: [],
     legacyPlayers: {},
+    // When a backup file was last taken, and how many games existed then.
+    // Used only to decide when to suggest another one.
+    backup: { at: null, games: 0 },
   };
 }
 
@@ -126,6 +133,11 @@ export function migrate(raw) {
     };
     state.games = Array.isArray(raw.games) ? raw.games.filter((g) => g && g.winner) : [];
     state.legacyPlayers = (raw.legacyPlayers && typeof raw.legacyPlayers === 'object') ? raw.legacyPlayers : {};
+    // Added after v4 shipped; absent on older v4 saves, which is fine.
+    state.backup = {
+      at: (raw.backup && typeof raw.backup.at === 'string') ? raw.backup.at : null,
+      games: Math.max(0, int(raw.backup && raw.backup.games, 0)),
+    };
     return state;
   }
 
@@ -170,6 +182,7 @@ export function migrate(raw) {
 
 const nameKey = (n) => String(n || '').trim().toLowerCase();
 const cleanName = (n) => String(n || '').trim();
+const pct = (hit, of) => (of ? Math.round((hit / of) * 100) : 0);
 
 function duoOf(players, side) {
   const names = side === 'A'
@@ -194,10 +207,37 @@ export function comebackFor(game) {
   return worst;
 }
 
+/** Record one shared game against a partner or an opponent. */
+function tally(map, name, won) {
+  const key = nameKey(name);
+  if (!key) return;
+  if (!map.has(key)) map.set(key, { key, name: cleanName(name), games: 0, wins: 0 });
+  const entry = map.get(key);
+  entry.name = cleanName(name);
+  entry.games++;
+  if (won) entry.wins++;
+}
+
+/**
+ * The strongest (or weakest) entry in a partner/opponent map, or null while
+ * nobody has shared enough games for the number to mean anything.
+ */
+function pickPair(map, min, want) {
+  const list = [...map.values()]
+    .filter((e) => e.games >= min)
+    .map((e) => ({ ...e, winPct: pct(e.wins, e.games) }));
+  if (!list.length) return null;
+  list.sort((x, y) => (want === 'worst'
+    ? x.winPct - y.winPct || y.games - x.games || x.name.localeCompare(y.name)
+    : y.winPct - x.winPct || y.games - x.games || x.name.localeCompare(y.name)));
+  return list[0];
+}
+
 /**
  * Everything the stats screen shows, derived from the game log.
  * `legacyPlayers` are per-player totals carried over from the old version;
- * they count towards games/wins but cannot contribute duos or streaks.
+ * they count towards games/wins but cannot contribute duos, streaks, form,
+ * partners or opponents — those need the round-by-round record v3 never kept.
  */
 export function deriveStats(games = [], legacyPlayers = {}) {
   const players = new Map();
@@ -214,6 +254,9 @@ export function deriveStats(games = [], legacyPlayers = {}) {
         bidsCalled: 0, bidsMade: 0,
         streak: 0, bestStreak: 0, worstStreak: 0, _run: 0, _runLoss: 0,
         legacyGames: 0,
+        // Logged-only figures: averages built from games we have in full.
+        _logFor: 0, _logAgainst: 0,
+        _partners: new Map(), _opponents: new Map(), _results: [],
       });
     } else {
       players.get(key).name = cleanName(name);
@@ -237,18 +280,23 @@ export function deriveStats(games = [], legacyPlayers = {}) {
   const records = {
     biggestWin: null, longestGame: null, shortestGame: null,
     highestBidMade: null, bestComeback: null,
+    longestStreak: null, busiestDay: null, highestScore: null,
   };
   let totalRounds = 0;
   let gamesWithRounds = 0;
-  const days = new Set();
+  let shutouts = 0;
+  const days = new Map();
 
   for (const g of ordered) {
-    if (g.dateKey) days.add(g.dateKey);
+    if (g.dateKey) days.set(g.dateKey, (days.get(g.dateKey) || 0) + 1);
     const rounds = Array.isArray(g.rounds) ? g.rounds : [];
     totalRounds += rounds.length;
 
     const t = totalsFor(rounds);
     const margin = Math.abs(g.scoreA - g.scoreB);
+    const loserScore = Math.min(g.scoreA, g.scoreB);
+    const topScore = Math.max(g.scoreA, g.scoreB);
+    if (loserScore <= 0) shutouts++;
     const winnerNames = (side) => {
       const d = duoOf(g.players || {}, side);
       return d ? d.names.join(' & ') : (g.teams && g.teams[side]) || `Team ${side}`;
@@ -256,6 +304,13 @@ export function deriveStats(games = [], legacyPlayers = {}) {
 
     if (!records.biggestWin || margin > records.biggestWin.margin) {
       records.biggestWin = { margin, by: winnerNames(g.winner), dateKey: g.dateKey, score: `${g.scoreA}–${g.scoreB}` };
+    }
+    if (!records.highestScore || topScore > records.highestScore.score) {
+      records.highestScore = {
+        score: topScore,
+        by: winnerNames(g.scoreA >= g.scoreB ? 'A' : 'B'),
+        dateKey: g.dateKey,
+      };
     }
     if (rounds.length) {
       gamesWithRounds++;
@@ -290,23 +345,33 @@ export function deriveStats(games = [], legacyPlayers = {}) {
         }
       }
 
-      const slotNames = side === 'A'
-        ? [(g.players || {}).a1, (g.players || {}).a2]
-        : [(g.players || {}).b1, (g.players || {}).b2];
+      const p = g.players || {};
+      const slotNames = side === 'A' ? [p.a1, p.a2] : [p.b1, p.b2];
+      const foeNames = side === 'A' ? [p.b1, p.b2] : [p.a1, p.a2];
 
-      for (const n of slotNames) {
-        const p = player(n);
-        if (!p) continue;
-        p.games++;
-        p.pointsFor += scoreFor;
-        p.pointsAgainst += scoreAgainst;
-        p.roundsWon += roundsWon;
-        p.roundsPlayed += rounds.length;
-        p.bidsCalled += called.length;
-        p.bidsMade += made.length;
-        if (won) { p.wins++; p._run++; p._runLoss = 0; if (p._run > p.bestStreak) p.bestStreak = p._run; }
-        else { p._run = 0; p._runLoss++; if (p._runLoss > p.worstStreak) p.worstStreak = p._runLoss; }
-        p.streak = p._run;
+      for (let i = 0; i < slotNames.length; i++) {
+        const entry = player(slotNames[i]);
+        if (!entry) continue;
+        entry.games++;
+        entry.pointsFor += scoreFor;
+        entry.pointsAgainst += scoreAgainst;
+        entry._logFor += scoreFor;
+        entry._logAgainst += scoreAgainst;
+        entry.roundsWon += roundsWon;
+        entry.roundsPlayed += rounds.length;
+        entry.bidsCalled += called.length;
+        entry.bidsMade += made.length;
+        entry._results.push(won ? 'W' : 'L');
+        tally(entry._partners, slotNames[1 - i], won);
+        for (const foe of foeNames) tally(entry._opponents, foe, won);
+        if (won) {
+          entry.wins++; entry._run++; entry._runLoss = 0;
+          if (entry._run > entry.bestStreak) entry.bestStreak = entry._run;
+        } else {
+          entry._run = 0; entry._runLoss++;
+          if (entry._runLoss > entry.worstStreak) entry.worstStreak = entry._runLoss;
+        }
+        entry.streak = entry._run;
       }
 
       const d = duoOf(g.players || {}, side);
@@ -339,27 +404,75 @@ export function deriveStats(games = [], legacyPlayers = {}) {
     p.pointsFor += int(old.pointsFor, 0);
   }
 
-  const finish = (x) => {
-    const winPct = x.games ? Math.round((x.wins / x.games) * 100) : 0;
-    const bidPct = x.bidsCalled ? Math.round((x.bidsMade / x.bidsCalled) * 100) : null;
-    // Streaks can only be worked out for games we have a full record of.
+  const finishPlayer = (x) => {
     const loggedGames = x.games - (x.legacyGames || 0);
-    const out = { ...x, losses: x.games - x.wins, winPct, bidPct, loggedGames };
-    delete out._run;
-    delete out._runLoss;
+    const out = {
+      ...x,
+      losses: x.games - x.wins,
+      winPct: pct(x.wins, x.games),
+      bidPct: x.bidsCalled ? pct(x.bidsMade, x.bidsCalled) : null,
+      loggedGames,
+      // Averages use only the games we hold in full — v3 never stored
+      // points conceded, so mixing them in would understate it.
+      avgFor: loggedGames ? Math.round((x._logFor / loggedGames) * 10) / 10 : null,
+      avgAgainst: loggedGames ? Math.round((x._logAgainst / loggedGames) * 10) / 10 : null,
+      form: x._results.slice(-FORM_LENGTH),
+      bestPartner: pickPair(x._partners, MIN_PAIR_GAMES, 'best'),
+      worstPartner: pickPair(x._partners, MIN_PAIR_GAMES, 'worst'),
+      nemesis: pickPair(x._opponents, MIN_PAIR_GAMES, 'worst'),
+      favouriteOpponent: pickPair(x._opponents, MIN_PAIR_GAMES, 'best'),
+    };
+    // A single partner cannot be both the best and the worst.
+    if (out.bestPartner && out.worstPartner && out.bestPartner.key === out.worstPartner.key) {
+      out.worstPartner = null;
+    }
+    if (out.nemesis && out.favouriteOpponent && out.nemesis.key === out.favouriteOpponent.key) {
+      out.favouriteOpponent = null;
+    }
+    for (const k of ['_run', '_runLoss', '_logFor', '_logAgainst', '_partners', '_opponents', '_results']) {
+      delete out[k];
+    }
     return out;
   };
 
-  const playerList = [...players.values()].map(finish)
+  const finishDuo = (x) => {
+    const out = {
+      ...x,
+      losses: x.games - x.wins,
+      winPct: pct(x.wins, x.games),
+      bidPct: x.bidsCalled ? pct(x.bidsMade, x.bidsCalled) : null,
+    };
+    delete out._run;
+    return out;
+  };
+
+  const playerList = [...players.values()].map(finishPlayer)
     .sort((x, y) => y.games - x.games || y.winPct - x.winPct || x.name.localeCompare(y.name));
-  const duoList = [...duos.values()].map(finish)
-    .sort((x, y) => y.winPct - x.winPct || y.games - x.games);
+  const duoList = [...duos.values()].map(finishDuo)
+    .sort((x, y) => y.games - x.games || y.winPct - x.winPct || x.names[0].localeCompare(y.names[0]));
 
   // "Best" and "worst" stay empty until a pair has played enough together —
   // a 100% record from a single game is not a record worth printing.
-  const ranked = duoList.filter((d) => d.games >= MIN_DUO_GAMES);
+  const ranked = duoList.filter((d) => d.games >= MIN_DUO_GAMES)
+    .sort((x, y) => y.winPct - x.winPct || y.games - x.games);
 
+  for (const p of playerList) {
+    if (p.bestStreak > 1 && (!records.longestStreak || p.bestStreak > records.longestStreak.length)) {
+      records.longestStreak = { length: p.bestStreak, by: p.name };
+    }
+  }
+  for (const [dateKey, count] of days) {
+    if (count > 1 && (!records.busiestDay || count > records.busiestDay.games)) {
+      records.busiestDay = { games: count, dateKey };
+    }
+  }
+
+  // A shortest game is only worth printing when it differs from the longest.
   if (gamesWithRounds < 2) records.shortestGame = null;
+  if (records.shortestGame && records.longestGame
+      && records.shortestGame.rounds === records.longestGame.rounds) {
+    records.shortestGame = null;
+  }
 
   return {
     players: playerList,
@@ -367,8 +480,15 @@ export function deriveStats(games = [], legacyPlayers = {}) {
     bestDuo: ranked.length ? ranked[0] : null,
     worstDuo: ranked.length > 1 ? ranked[ranked.length - 1] : null,
     duoRankMinGames: MIN_DUO_GAMES,
+    pairMinGames: MIN_PAIR_GAMES,
     records,
-    totals: { games: games.length, rounds: totalRounds, days: days.size },
+    totals: {
+      games: games.length,
+      rounds: totalRounds,
+      days: days.size,
+      players: playerList.length,
+      shutouts,
+    },
   };
 }
 
